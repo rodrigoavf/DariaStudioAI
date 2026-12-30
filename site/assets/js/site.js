@@ -106,7 +106,7 @@
     video.addEventListener('play', function () { quietOthers(video); });
   });
 
-  /* ---- "you send / we deliver": moves through the projects ----
+  /* ---- "the product / our concept": moves through the projects ----
      The bar under the current name is the clock: when it fills, the next
      project comes in. It waits while the pointer or keyboard is on the
      names, while a film there is playing, and while it is off screen.

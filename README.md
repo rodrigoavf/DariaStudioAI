@@ -160,16 +160,16 @@ the files in `Projects/` by size, so replacing a film means replacing it in
 both places.
 
 The home page is written by hand. If a project is added to or dropped from
-the deck, update the stills row and the "You send / We deliver" panels in
+the deck, update the stills row and the "The product / Our concept" panels in
 `site/index.html` to match.
 
 ### The brand disclaimer
 
 "Independent concepts created by DARIA. Not commissioned by or affiliated with
 the brands shown." is in the footer of every page of the site and on the case
-pages of the deck, 06 to 17 by the numbers printed on them. The `deck` step
-adds it while exporting, so the slides and the PDF carry it and the PowerPoint
-file is not changed. The wording and the page range are `DISCLAIMER` and
+pages of the deck, 06 to 17 by the numbers printed on them. The PowerPoint has
+it on each of those pages. If a new case page lacks it, the `deck` step adds it
+while exporting, without changing the PowerPoint. The wording and the page range are `DISCLAIMER` and
 `DISCLAIMER_PAGES` in `tools/build_site.py`; the site footers are in the HTML.
 
 ### Email and Instagram
