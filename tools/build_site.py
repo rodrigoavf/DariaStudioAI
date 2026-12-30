@@ -220,6 +220,14 @@ def build_video():
 
 # ------------------------------------------------------------------ deck ---
 
+# Printed in the footer of every case page, 06 to 17 as the deck numbers them.
+# It is added to the open copy during export, so the slides and the PDF carry
+# it and the PowerPoint file itself is never changed. A page that already has
+# the line in the deck is left alone.
+DISCLAIMER = "Independent concepts created by DARIA. Not commissioned by or affiliated with the brands shown."
+DISCLAIMER_PAGES = range(6, 18)
+PAGE_NUMBER = re.compile(r"^(\d\d) / \d\d$")
+
 # PowerPoint does the export, so slides and PDF look as they do in the deck.
 # Opened read-only and windowless; an already-open PowerPoint is left running.
 PS_EXPORT = r"""
@@ -228,8 +236,27 @@ $wasRunning = [bool](Get-Process POWERPNT -ErrorAction SilentlyContinue)
 $ppt = New-Object -ComObject PowerPoint.Application
 try {
   $pres = $ppt.Presentations.Open($env:DARIA_PPTX, -1, 0, 0)
+  $wide = $pres.PageSetup.SlideWidth
+  foreach ($n in ($env:DARIA_NOTE_SLIDES -split ',' | Where-Object { $_ })) {
+    $shapes = $pres.Slides.Item([int]$n).Shapes
+    $page = $null
+    foreach ($sh in $shapes) {
+      if ($sh.HasTextFrame -and $sh.TextFrame.TextRange.Text.Trim() -match '^\d\d / \d\d$') { $page = $sh }
+    }
+    # start from the page number, so the line inherits the footer's type
+    $note = $page.Duplicate().Item(1)
+    $note.TextFrame.WordWrap = -1
+    $note.Left = $wide * 0.2; $note.Width = $wide * 0.6; $note.Top = $page.Top
+    $text = $note.TextFrame.TextRange
+    $text.Text = $env:DARIA_NOTE
+    $text.ParagraphFormat.Alignment = 2
+    $text.Font.Size = 7
+    $text.Font.Bold = 0
+    $text.Font.Color.RGB = 0x5C6A7A   # --muted, as BGR
+  }
   $pres.Export((Join-Path $env:DARIA_OUT 'png'), 'PNG', 2560, 1440)
   $pres.SaveAs((Join-Path $env:DARIA_OUT 'deck.pdf'), 32)
+  $pres.Saved = -1
   $pres.Close()
 } finally {
   if (-not $wasRunning) { $ppt.Quit() }
@@ -293,10 +320,23 @@ def paint_out(im, boxes):
     return im
 
 
+def disclaimer_slides():
+    """Slide positions of the case pages that still need the disclaimer."""
+    out = []
+    for n, slide in enumerate(deck().slides, 1):
+        lines = [s.text_frame.text.strip() for s in slide.shapes if s.has_text_frame]
+        pages = [int(m.group(1)) for m in map(PAGE_NUMBER.match, lines) if m]
+        if pages and pages[0] in DISCLAIMER_PAGES and DISCLAIMER not in lines:
+            out.append(n)
+    return out
+
+
 def slide_markup(n, total, texts, films, hide=()):
-    alt = f"Slide {n} of {total}. " + " · ".join(texts)
+    alt = f"Slide {n} of {total}. " + " · ".join(t for t in texts if t != DISCLAIMER)
     if len(alt) > 420:
         alt = alt[:417].rsplit(" ", 1)[0] + "…"
+    if DISCLAIMER in texts:  # after the trim, so a long slide cannot lose it
+        alt += " · " + DISCLAIMER
     lazy = "" if n <= 2 else ' loading="lazy" decoding="async"'
     out = [f'<section class="slide" id="slide-{n}" aria-label="Slide {n} of {total}">',
            f'  <img src="assets/deck/slide-{n:02d}.webp" srcset="assets/deck/slide-{n:02d}.webp 1280w, '
@@ -321,10 +361,12 @@ def build_deck():
 
     slides = read_deck()
     total = len(slides)
+    noted = disclaimer_slides()
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", PS_EXPORT], check=True,
-                       env={**os.environ, "DARIA_PPTX": str(PPTX), "DARIA_OUT": str(tmp)})
+                       env={**os.environ, "DARIA_PPTX": str(PPTX), "DARIA_OUT": str(tmp),
+                            "DARIA_NOTE": DISCLAIMER, "DARIA_NOTE_SLIDES": ",".join(map(str, noted))})
         pngs = sorted((tmp / "png").glob("*.PNG"), key=lambda p: int(re.sub(r"\D", "", p.stem)))
         assert len(pngs) == total, f"PowerPoint exported {len(pngs)} slides, the deck has {total}"
 
@@ -346,6 +388,14 @@ def build_deck():
         doc.close()  # Windows cannot clear the temp folder while the file is open
         print("pdf   ", total, "pages", f"{PDF.stat().st_size / 1e6:.1f} MB")
 
+    print("note  ", "disclaimer added to slides", ", ".join(map(str, noted)))
+    write_page(slides, noted)
+
+
+def write_page(slides, noted):
+    total = len(slides)
+    for n in noted:
+        slides[n - 1][0].append(DISCLAIMER)
     block = "\n\n".join(slide_markup(n, total, *slide) for n, slide in enumerate(slides, 1))
     page = PORTFOLIO.read_text(encoding="utf-8")
     page, hits = re.subn(r"(<!-- slides:start[^>]*-->).*?(<!-- slides:end -->)",
